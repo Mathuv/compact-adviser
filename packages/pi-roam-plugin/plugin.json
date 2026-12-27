@@ -3,6 +3,6 @@
   "name": "compact-adviser",
   "version": "0.1.15",
   "title": "Compact adviser",
-  "description": "Compacts a session's context when its agent has finished a piece of work, judged by TypeSafe's Jev.",
+  "description": "Finds a good moment to compact a session: when its agent has finished a piece of work, judged by TypeSafe's Jev.",
   "icon": "compress"
 }

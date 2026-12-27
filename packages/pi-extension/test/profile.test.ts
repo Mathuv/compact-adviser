@@ -12,6 +12,8 @@ import * as codex from "../../codex-plugin/src/profile.ts";
 import { parseSettings } from "../../grok-plugin/lib/config.ts";
 import * as grokJudge from "../../grok-plugin/lib/judge.ts";
 import * as grok from "../../grok-plugin/lib/profile.ts";
+import * as roamJudge from "../../pi-roam-plugin/judge.ts";
+import * as roam from "../../pi-roam-plugin/profile.ts";
 import { ConfigStore } from "../src/config.ts";
 import * as judge from "../src/judge.ts";
 import * as pi from "../src/profile.ts";
@@ -26,8 +28,8 @@ const defaults = {
   ],
 };
 const tailored = { version: 1, coordinationWeight: 0, floors: [[0, 0.6]] };
-const parsers = [pi, claude, codex, grok];
-const judges = [judge, claudeJudge, codexJudge, grokJudge];
+const parsers = [pi, claude, codex, grok, roam];
+const judges = [judge, claudeJudge, codexJudge, grokJudge, roamJudge];
 
 test("profiles preserve default request bytes and decisions across every host", () => {
   const profile = pi.parseProfile(JSON.stringify(defaults));

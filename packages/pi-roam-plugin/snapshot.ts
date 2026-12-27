@@ -3,6 +3,8 @@
 // `snapshot()` is copied from packages/pi-extension/src/context.ts;
 // packages/pi-extension/test/lockstep.test.ts compares the outputs.
 
+import { createHash } from "node:crypto";
+
 /** One message of the model's context, as the snapshot reads it. */
 export type Said =
   | { role: "user"; text: string; images: boolean }
@@ -637,5 +639,10 @@ export function snapshot(messages: readonly Said[]) {
         "Lossy summary of older context; default recent tail about 20k tokens; tool results truncated to 2000 characters for summarization. Other compaction hooks/settings may differ.",
     },
   };
-  return { state, conversationTokens };
+  const lastAssistant = recent.filter((m) => m.role === "assistant").at(-1)?.text ?? "";
+  /** The same words said and answered again are the same checkpoint. */
+  const checkpointKey = createHash("sha256")
+    .update(JSON.stringify([users.at(-1)?.text, lastAssistant]))
+    .digest("hex");
+  return { state, conversationTokens, checkpointKey };
 }

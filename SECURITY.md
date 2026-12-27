@@ -4,6 +4,7 @@
 
 The Pi extension, Claude Code mod, Codex plugin, and Grok Build plugin send selected conversation text to TypeSafe when the package is installed, a key is available from the launch environment, saved settings, or `TYPESAFE_API_KEY` in a `.env` file in the working directory, and the other product gates pass (mode, minimum context, idle session).
 Installing the package is that consent; there is no separate sharing toggle.
+The Pi Roam plugin sends the same text through Pi Roam's own TypeSafe model provider, which holds the key and the endpoint: the key sources and `TYPESAFE_BASE` below do not apply to it.
 With `TYPESAFE_BASE` set in the launch environment, the same request and key go to `<TYPESAFE_BASE>/v1/systemone` instead. The plugin never reads it from saved settings or a working-directory `.env`; a host's own trusted project configuration can still set environment variables, as it can already run hooks. The base must be `https`, or plain `http` only on a loopback host (`127.0.0.1`, `[::1]`, `localhost`), so the key never crosses the network in cleartext; any other value, or one with credentials, a query or a fragment, means no request and no advice.
 Pi and Claude Code can save a key from their settings UI. Codex uses an external settings CLI. Grok can save one only through the shell CLI outside Grok, because Grok appends slash-command arguments to the model. A saved key lives with mode and threshold in the implementation's settings store, with file permissions as restrictive as the host allows.
 It is never shown after save, and never written to logs, status lines, error messages, or TypeSafe request bodies, including when the agent reads the settings file.
@@ -17,7 +18,7 @@ Requests are capped at 32,000 serialized UTF-8 bytes.
 The TypeSafe API key never enters the model context or the request body; it is sent as the Authorization header to authenticate the call.
 Errors, timeouts, malformed responses, and contradictory factors never substitute an affirmative judgment.
 
-Automatic compaction on Pi and Claude Code is experimental and lossy; Codex and Grok are hint-only because an outside process cannot trigger `/compact` in their running sessions.
+Automatic compaction on Pi, Pi Roam and Claude Code is experimental and lossy; Codex and Grok are hint-only because an outside process cannot trigger `/compact` in their running sessions.
 A high model probability is not proof of preservation or continuation quality.
 Hint mode is the default; the host's own compaction path and other extensions' hooks remain authoritative.
 
@@ -27,6 +28,7 @@ The Pi implementation lives only in `packages/pi-extension` and owns its Pi-spec
 The Claude Code implementation lives only in `packages/claude-mod` and owns its `userConfig` options and plugin store.
 The Codex implementation lives only in `packages/codex-plugin` and owns its settings, session records, and request logs under `<CODEX_HOME>/compact-adviser/`.
 The Grok implementation lives only in `packages/grok-plugin` and owns its settings, per-session state, verdicts, diagnostics, and request logs under `${GROK_HOME:-~/.grok}/compact-adviser/`.
+The Pi Roam implementation lives only in `packages/pi-roam-plugin` and owns its settings on the Pi's server, its state beside each conversation, and a request log in each session worker's directory. Only people can change its settings; agents can read them.
 No implementation loads another's runtime or reads another's storage.
 
 ## Verified hosts
@@ -42,11 +44,13 @@ The automatic-mode acknowledgement is kept in the plugin's own store, not in `/c
 The Pi client rejects redirects from the TypeSafe endpoint. The Grok plugin uses Node's built-in fetch against that endpoint.
 The user's Pi, Claude Code, Codex, or Grok installation is independently managed.
 
+The Pi Roam plugin was verified on 2026-12-27 against **Pi Roam 1.12.0** on macOS, which needs Node 26.15.1 or newer to run its tests.
+
 ## Development SDK
 
 The Pi package's development SDK is pinned to **Pi 0.85.1**, matching the verified runtime.
 At verification on 2026-09-17, `npm audit` in `packages/pi-extension` reported 0 vulnerabilities.
-The Claude Code mod, Codex plugin, and Grok plugin have no runtime dependencies; their development dependencies are limited to type-checking, linting, and Node type definitions.
+The Claude Code mod, Codex plugin, Grok plugin, and Pi Roam plugin have no runtime dependencies; their development dependencies are limited to type-checking, linting, and Node type definitions.
 
 Install Pi runtime dependencies with `--omit=dev --omit=peer` when using Pi's bundled modules.
 The user's Pi provides the core modules at runtime; this repository does not bundle or update that shared installation.

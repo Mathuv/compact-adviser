@@ -30,7 +30,7 @@
 
 It uses [Jev](https://typesafe.ai) to instantly judge whether the current session is likely at a boundary that's safe to compact.
 
-It can give you a hint to run `/compact` - or, on Pi and Claude Code, if you opt in, it can run it for you at the right time automatically. Codex CLI and Grok are hint-only: nothing outside their sessions can trigger `/compact`.
+It can give you a hint to run `/compact` - or, on Pi, Pi Roam and Claude Code, if you opt in, it can run it for you at the right time automatically. Codex CLI and Grok are hint-only: nothing outside their sessions can trigger `/compact`.
 
 Judgment is two one-sentence Jev questions in one request (is the unit finished; is this hands-on work or coordination), composed in code into one score. The hint floor is 0.90 while the context is mostly empty (through about 10%) and relaxes toward 0.50 by about 90% full - a wrong hint costs most when there is still room. "Full" means the point where the host compacts: on Claude Code that is its auto-compact threshold when enabled, elsewhere the model's window. If you would rather compact well before that (long contexts cost more every turn), set a context budget: the floor then relaxes as the context approaches the smaller of your budget and that point. Automatic mode is the same gate, plus a first-use confirmation.
 
@@ -106,6 +106,17 @@ Then paste the `[ui.status_line]` block `install` printed into the config.toml p
 
 On Grok, save the TypeSafe key as `TYPESAFE_API_KEY` or a cwd `.env`, or with the CLI `key` command from a shell outside Grok. Do not type secrets after a Grok slash command; Grok appends those words to the model.
 
+### Pi Roam
+
+Needs Pi Roam 1.12.0 or newer (verified on **1.12.0**) with a TypeSafe model provider set up in it; the plugin asks Jev through that provider and holds no key of its own.
+
+```sh
+git clone https://github.com/kunchenguid/compact-adviser
+pi-roam plugin install ./compact-adviser/packages/pi-roam-plugin
+```
+
+Then "Compact adviser…" in the command menu (Cmd+K) of a session, or "Compact adviser" in the settings. The [plugin's README](packages/pi-roam-plugin/README.md) lists its settings and how it differs from the other hosts.
+
 ## If it does nothing
 
 | Symptom | Cause |
@@ -119,6 +130,7 @@ On Grok, save the TypeSafe key as `TYPESAFE_API_KEY` or a cwd `.env`, or with th
 | Grok: no hint row at all | `[ui.status_line]` is not set in the `config.toml` `install` named, or Grok is in minimal render mode |
 | Grok: no hint after a completed turn | `/compact-adviser-install` has not run, so no Stop hook is judging |
 | Pi print / RPC / JSON, Claude `-p`, or `codex exec` | The adviser stays inert in reliably detected non-interactive sessions |
+| Pi Roam: no hint | No TypeSafe model provider that the session may use; "Compact adviser…" > Status in the command menu says why |
 | Nothing at all, in any host | `COMPACT_ADVISER_DISABLE` is set to a truthy value |
 
 ## Environment variables
@@ -176,7 +188,7 @@ send your own prompt or run a command in between, or that turn is interrupted, e
 finish within 5 minutes, nothing is compacted. If the turn itself still ended cleanly, the setting
 is not run again for 10 minutes or until a compaction, whichever comes first: the next checkpoint
 that qualifies in that time compacts directly. Hint mode, off, and an empty setting are unchanged.
-Pi, Codex, and Grok do not have this setting.
+Pi, Pi Roam, Codex, and Grok do not have this setting.
 
 ## Usage
 
@@ -195,6 +207,8 @@ Pi, Codex, and Grok do not have this setting.
 | `/compact-adviser-install` (Grok) | Register the hooks and print the status-line block to paste into the named `config.toml` |
 | `${GROK_HOME:-$HOME/.grok}/compact-adviser/adviser.sh threshold 60000` (Grok shell) | Save an absolute token minimum; `budget <tokens\|off>` saves a context budget; `help` lists the other shell-only settings |
 
+On Pi Roam the same settings and actions are under "Compact adviser…" in the command menu.
+
 On Codex the same commands are arguments to the plugin's `src/cli.ts` (`status`, `hint`, `off`,
 `threshold`, `budget <tokens|off>`, `log on|off`, `key set|clear|status`) rather than a slash
 command, because Codex plugins cannot register a command with code behind it. Codex has no
@@ -202,7 +216,7 @@ snooze or dismiss: the CLI cannot tell which session is current.
 
 ## Judge profiles
 
-An optional [judge profile](docs/judge-profiles.md) changes the two questions, score weight, or floor schedule without changing shipped defaults. All four hosts accept the same bounded JSON string in the `profile` setting. Keep hint mode while evaluating a profile. Invalid profiles disable advice, and loading a profile never grants automatic-mode consent.
+An optional [judge profile](docs/judge-profiles.md) changes the two questions, score weight, or floor schedule without changing shipped defaults. All five hosts accept the same bounded JSON string in the `profile` setting. Keep hint mode while evaluating a profile. Invalid profiles disable advice, and loading a profile never grants automatic-mode consent.
 
 ## Eval
 

@@ -17,6 +17,8 @@ on:
       - packages/claude-mod/.claude-plugin/plugin.json
       - packages/codex-plugin/package.json
       - packages/codex-plugin/.codex-plugin/plugin.json
+      - packages/pi-roam-plugin/package.json
+      - packages/pi-roam-plugin/plugin.json
       - .claude-plugin/marketplace.json
 
 concurrency:
@@ -282,3 +284,25 @@ jobs:
 
       - name: e2e-grok-plugin
         run: npm run test:e2e:grok-plugin
+
+  check-pi-roam-plugin:
+    name: check-pi-roam-plugin
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load pinned host versions
+        run: grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .github/host-versions.env >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.PI_ROAM_NODE_VERSION || '26' }}
+          cache: npm
+          cache-dependency-path: packages/pi-roam-plugin/package-lock.json
+
+      - name: Install Pi Roam plugin package
+        run: npm --prefix packages/pi-roam-plugin ci --ignore-scripts
+
+      - name: check-pi-roam-plugin
+        run: npm run check:pi-roam-plugin

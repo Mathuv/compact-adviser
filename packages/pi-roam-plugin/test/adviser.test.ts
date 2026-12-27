@@ -2,9 +2,17 @@
 // the context alone.
 
 import assert from "node:assert/strict";
+import { readFile, stat } from "node:fs/promises";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import {
+  type Context,
+  BACKGROUND_CONTEXT as context,
+  type Reference,
+  until,
+  withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
   builtInPlugin,
   owner,
@@ -25,9 +33,10 @@ import {
   type Message,
   ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
-import { AdviserKind } from "../contract.ts";
+import { Advice, AdviserKind } from "../contract.ts";
+import { QUESTIONS } from "../judge.ts";
 import type { SessionState } from "../state.ts";
-import { Remembered } from "../worker.ts";
+import { Remembered } from "../task.ts";
 import { type StagedPlugin, setJudge, stagePlugin } from "./staged-plugin.ts";
 
 type Request = { readonly messages: readonly Message[] };
@@ -60,10 +69,14 @@ let summaries: number;
 /** What the judge was shown, each time it was asked. */
 let judged: { userConstraints: { text: string }[]; recent: { role: string; text: string }[] }[];
 
+/** The questions the judge was asked last. */
+let asked: { done: { instructions: string } };
+
 /** The judge's answers from now on, one per request, the last one kept. */
 function judging(...next: (() => unknown)[]) {
-  setJudge((state) => {
+  setJudge((state, questions) => {
     judged.push(state as (typeof judged)[number]);
+    asked = questions as typeof asked;
     return (next.length > 1 ? next.shift() : next[0])?.();
   });
 }
@@ -89,12 +102,17 @@ async function stop() {
   }
 }
 
-/** A person's change of the settings, waited for until the worker has it. */
-async function configure(change: {
-  mode?: "auto" | "off";
+type Change = {
+  mode?: "hint" | "auto" | "off";
+  acknowledgeAuto?: true;
   minContextTokens?: number;
   contextBudgetTokens?: number;
-}) {
+  logRequests?: boolean;
+  profile?: string;
+};
+
+/** A person's change of the settings, waited for until the worker has it. */
+async function configure({ acknowledgeAuto, ...change }: Change) {
   const things = await thingsStore(t.host, context);
   const placed = await things.placesIn(things.pi, context);
   let thing: string | undefined;
@@ -108,7 +126,8 @@ async function configure(change: {
     async (ctx) => {
       const settings = await ctx.get(AdviserKind.contract, at);
       assert.ok(settings.configure, "the owner may change them");
-      await settings.configure(change, ctx);
+      const consent = acknowledgeAuto === undefined ? {} : { acknowledgeAuto };
+      await settings.configure({ ...change, ...consent }, ctx);
     },
     context,
     { principal: await owner(t, context) },
@@ -168,7 +187,30 @@ async function compactions(): Promise<number> {
   return items.filter(({ kind }) => kind === CompactionEntry.kind).length;
 }
 
-const AUTO = { mode: "auto", minContextTokens: 40_000 } as const;
+const AUTO = { mode: "auto", acknowledgeAuto: true, minContextTokens: 40_000 } as const;
+
+/** The adviser's advice on a conversation, the main one if none is said, as the owner's page has it. */
+async function advice<T>(
+  read: (at: Reference<typeof Advice>, ctx: Context) => T | Promise<T>,
+  of = ROOT_CONVERSATION_ID,
+): Promise<T> {
+  return h.host.root(
+    async (ctx) => {
+      const params = { session: h.session, conversation: conversationKey(of) };
+      return read(await ctx.get(Advice, params), ctx);
+    },
+    context,
+    { principal: await owner(t, context) },
+  );
+}
+/** What the person is told now, once it is `kind` (`null`: nothing). */
+async function told(kind: string | null) {
+  return advice((at, ctx) => {
+    const read = withTicks(at, "read");
+    assert.ok(read);
+    return until(read.told, (now) => (now?.kind ?? null) === kind, ctx);
+  });
+}
 
 /** Half of what the tests judge: Pi keeps the newest 20,000 tokens, so this is what it summarizes. */
 async function older() {
@@ -193,6 +235,7 @@ describe("with a judge", () => {
     assert.equal(await compactions(), 1);
     assert.equal(summaries, 1);
     assert.equal(judged.length, 1);
+    await told("compacted");
     // What a person typed, without the sender block Pi puts around it.
     assert.match(judged[0]?.userConstraints.at(-1)?.text ?? "", /^Fix the parser\./);
     assert.equal(judged[0]?.recent.at(-1)?.text, "The parser is fixed.");
@@ -202,16 +245,93 @@ describe("with a judge", () => {
       return says("Going on.");
     });
     assert.match(next, new RegExp(SUMMARY));
+    await told(null);
     assert.deepEqual(h.errors, []);
   });
 
-  it("asks nothing and remembers nothing while off, as it is seeded", async () => {
+  it("tells the person at a finished answer, as it is seeded, until they write again", async () => {
+    await older();
+    await ask(`Fix the parser. ${big(25_000)}`, "The parser is fixed.");
+    assert.match((await decided()).last ?? "", /^Hinted: score 1\.00/);
+    const shown = await told("hint");
+    assert.equal(shown?.after, (await remembered())?.lastSettled);
+    assert.equal(await compactions(), 0);
+    judging(() => NOT_FINISHED);
+    let seen = "";
+    await ask("Go on.", (request) => {
+      seen = JSON.stringify(request.messages);
+      return says("Going on.");
+    });
+    // The model never reads of it.
+    assert.doesNotMatch(seen, /[Cc]ompact adviser|appears completed/);
+    await told(null);
+    assert.match((await decided()).last ?? "", /^Not a checkpoint/);
+    assert.deepEqual(h.errors, []);
+  });
+
+  it("takes the hint back once the context is compacted by hand, or the person dismisses it", async () => {
+    await older();
+    await ask(big(25_000), "All done.");
+    await decided();
+    await told("hint");
+    await advice((at, ctx) => at.dismiss?.(ctx));
+    await told(null);
+    await ask(big(1_000), "Done again.");
+    await decided();
+    await told("hint");
+    const summary = Promise.withResolvers<AssistantMessage>();
+    h.respond([() => summary.promise]);
+    const { durable } = await h.harness(context);
+    const compaction = await (await root()).compact(undefined, context);
+    // Gone as it starts, not once it is done.
+    await told(null);
+    assert.equal(await compactions(), 0);
+    summary.resolve(says(SUMMARY));
+    await durable.waitForTask(compaction, context);
+    assert.equal(await compactions(), 1);
+    await told(null);
+  });
+
+  it("hints once at the same words", async () => {
+    await older();
+    await ask("Is it done?", "Yes, all done.");
+    await decided();
+    await ask(big(25_000), "Read.");
+    await decided();
+    await ask("Is it done?", "Yes, all done.");
+    assert.match((await decided()).last ?? "", /^Hinted/);
+    await ask("Is it done?", "Yes, all done.");
+    assert.equal((await decided()).last, "Hinted at this already");
+    await told(null);
+  });
+
+  it("is snoozed for the next three answers", async () => {
+    await older();
+    await ask(big(25_000), "All done.");
+    await decided();
+    await told("hint");
+    await advice((at, ctx) => at.snooze?.(ctx));
+    await told(null);
+    const before = judged.length;
+    for (const nth of ["one", "two", "three"]) {
+      await ask(`Part ${nth}?`, `Part ${nth} is done.`);
+      assert.equal((await decided()).last, "Snoozed");
+    }
+    assert.equal(judged.length, before);
+    await ask("And part four?", "Part four is done.");
+    assert.match((await decided()).last ?? "", /^Hinted/);
+  });
+
+  it("asks nothing and remembers nothing while off", async () => {
+    await configure({ mode: "off" });
     await older();
     await ask(big(25_000), "All done.");
     await sleep(500);
     assert.equal(judged.length, 0);
     assert.equal(await compactions(), 0);
     assert.equal(await remembered(), undefined);
+    const status = await advice((at, ctx) => at.status?.({}, ctx));
+    assert.ok((status?.tokens ?? 0) > 40_000);
   });
 
   it("leaves the context alone while the work isn't finished", async () => {
@@ -244,6 +364,11 @@ describe("with a judge", () => {
     const failed = await decided();
     assert.equal(failed.last, "The judge failed: response");
     assert.equal(failed.failures, 1);
+    assert.deepEqual(await told("problem"), {
+      kind: "problem",
+      after: failed.lastSettled,
+      problem: "response",
+    });
     await ask("And now?", "Still done.");
     assert.equal((await decided()).last, "TypeSafe backoff");
     assert.equal(judged.length, 1);
@@ -336,6 +461,7 @@ describe("with a judge", () => {
         assert.equal((await work.wait(context)).status, "done");
         await sleep(500);
         assert.equal(await durable.snapshot(Remembered, child.id, context), undefined);
+        assert.equal(await advice((at) => withTicks(at, "read")?.on.value, child.id), false);
         return says("It is done.");
       },
       says("Report."),
@@ -345,7 +471,95 @@ describe("with a judge", () => {
     assert.equal(judged.length, 0);
   });
 
-  it("can't be switched on by an agent", async () => {
+  it("judges and decides with the person's profile", async () => {
+    judging(() => answers("finished", "coordinating"));
+    const strict = { version: 1, coordinationWeight: 0.5, floors: [[0, 0.6]] };
+    const loose = { version: 1, coordinationWeight: 0, floors: [[0, 0.6]] };
+    await configure({ profile: JSON.stringify(strict) });
+    await older();
+    await ask(big(25_000), "All done.");
+    assert.equal((await decided()).last, "Not a checkpoint: score 0.50, floor 0.60");
+    await configure({ profile: JSON.stringify(loose) });
+    await ask("And now?", "Still done.");
+    assert.equal((await decided()).last, "Hinted: score 1.00, floor 0.60");
+    assert.equal(asked.done.instructions, QUESTIONS.done.instructions);
+    const done = { ...QUESTIONS.done, instructions: "Is it done?" };
+    const own = { ...loose, questions: { ...QUESTIONS, done } };
+    await configure({ profile: JSON.stringify(own) });
+    await ask("And finally?", "Done for good.");
+    await decided();
+    assert.equal(asked.done.instructions, "Is it done?");
+    await assert.rejects(configure({ profile: '{"version":2}' }), /not a judge profile/);
+  });
+
+  it("logs what was asked and answered, only when asked to", async () => {
+    await older();
+    await ask(big(25_000), "All done.");
+    await decided();
+    const status = await advice((at, ctx) => at.status?.({}, ctx));
+    assert.ok(status);
+    await assert.rejects(readFile(status.log), { code: "ENOENT" });
+    await configure({ logRequests: true });
+    await ask("And now?", "Still done.");
+    await decided();
+    const lines = (await readFile(status.log, "utf8")).trim().split("\n");
+    const [request, response] = lines.map((line) => JSON.parse(line));
+    assert.equal(lines.length, 2);
+    assert.equal(request.kind, "request");
+    assert.equal(request.body.model, "jev-latest");
+    assert.equal(response.id, request.id);
+    assert.equal(response.score, 1);
+    assert.equal(response.qualifies, true);
+    assert.equal((await stat(status.log)).mode & 0o777, 0o600);
+  });
+
+  it("leaves it alone when the settings change while it is judged", async () => {
+    const first = Promise.withResolvers<unknown>();
+    judging(() => first.promise);
+    await configure(AUTO);
+    await older();
+    await decided();
+    await ask(big(25_000), "All done.");
+    while (judged.length === 0) await sleep(20);
+    await configure({ contextBudgetTokens: 100_000 });
+    first.resolve(FINISHED);
+    assert.equal((await decided()).last, "The settings changed while it was judged");
+    assert.equal(await compactions(), 0);
+  });
+
+  it("doesn't compact by itself where less than the usual recent tail is kept", async () => {
+    await configure(AUTO);
+    await (await root()).configure({ compaction: { keepRecentTokens: 1_000 } }, context);
+    await older();
+    await ask(big(25_000), "All done.");
+    await decided();
+    const shown = await told("problem");
+    assert.equal(shown?.kind === "problem" && shown.problem, "recent");
+    assert.equal(await compactions(), 0);
+  });
+
+  it("compacts by itself only once a person has confirmed it", async () => {
+    await assert.rejects(configure({ mode: "auto" }), /consent/);
+    await configure(AUTO);
+    await configure({ mode: "hint" });
+    await configure({ mode: "auto" });
+  });
+
+  it("does nothing at all while the environment disables it", async () => {
+    process.env.COMPACT_ADVISER_DISABLE = "1";
+    try {
+      await h.restart(context);
+      await older();
+      await ask(big(25_000), "All done.");
+      await sleep(500);
+      assert.equal(judged.length, 0);
+      assert.equal(await advice((at) => withTicks(at, "read")?.on.value), false);
+    } finally {
+      delete process.env.COMPACT_ADVISER_DISABLE;
+    }
+  });
+
+  it("can't be changed by an agent", async () => {
     const { ref } = await configure({ minContextTokens: 50_000 });
     assert.ok(ref.granted.has("use"));
     assert.ok(!ref.granted.has("edit"));

@@ -6,8 +6,8 @@
  * products. These assertions compare what each package actually sends and
  * decides, not how any of the files is written.
  *
- * The Pi Roam plugin has no endpoint, key or log of its own: Pi Roam's model layer
- * sends its request. So it is left out where those are compared.
+ * The Pi Roam plugin has no endpoint or key of its own: Pi Roam's model layer sends
+ * its request. So it is left out where those are compared.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -29,6 +29,7 @@ import * as grokSnapshot from "../../grok-plugin/lib/snapshot.ts";
 import * as grokState from "../../grok-plugin/lib/state.ts";
 import * as roamDisable from "../../pi-roam-plugin/disable.ts";
 import * as roam from "../../pi-roam-plugin/judge.ts";
+import * as roamLog from "../../pi-roam-plugin/log.ts";
 import * as roamSnapshot from "../../pi-roam-plugin/snapshot.ts";
 import * as roamState from "../../pi-roam-plugin/state.ts";
 import * as piContext from "../src/context.ts";
@@ -419,6 +420,7 @@ test("every package writes the same TypeSafe log line shape", () => {
     [claudeLog, claude],
     [codexLog, codex],
     [grokLog, grok],
+    [roamLog, roam],
   ] as const) {
     assert.equal(other.requestLogId(body), piLog.requestLogId(body));
     assert.equal(other.requestLogLine(body, at), piLog.requestLogLine(body, at));

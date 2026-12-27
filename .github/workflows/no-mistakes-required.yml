@@ -25,6 +25,8 @@ on:
       - .claude-plugin/marketplace.json
       - packages/grok-plugin/package.json
       - packages/grok-plugin/.grok-plugin/plugin.json
+      - packages/pi-roam-plugin/package.json
+      - packages/pi-roam-plugin/plugin.json
       - .grok-plugin/marketplace.json
 
 permissions:

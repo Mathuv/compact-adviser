@@ -3,7 +3,7 @@
   "version": "0.1.15",
   "private": true,
   "license": "MIT",
-  "description": "Compacts a session's context when its agent has finished a piece of work, judged by TypeSafe's Jev.",
+  "description": "Finds a good moment to compact a session: when its agent has finished a piece of work, judged by TypeSafe's Jev.",
   "keywords": [
     "pi-roam-plugin"
   ],
@@ -17,6 +17,7 @@
     "format": "biome check --write .",
     "validate": "pi-roam plugin check .",
     "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+    "test:e2e": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/e2e/*.test.ts\"",
     "check": "npm run typecheck && npm run lint && npm run validate && npm test"
   },
   "peerDependencies": {
