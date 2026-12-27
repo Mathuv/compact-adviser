@@ -1,0 +1,31 @@
+{
+  "name": "compact-adviser-pi-roam-plugin",
+  "version": "0.1.15",
+  "private": true,
+  "license": "MIT",
+  "description": "Compacts a session's context when its agent has finished a piece of work, judged by TypeSafe's Jev.",
+  "keywords": [
+    "pi-roam-plugin"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=26.15.1"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "lint": "biome check --error-on-warnings .",
+    "format": "biome check --write .",
+    "validate": "pi-roam plugin check .",
+    "test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+    "check": "npm run typecheck && npm run lint && npm run validate && npm test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.12.0"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.4.0",
+    "@earendil-works/pi-roam": "1.12.0",
+    "@types/node": "^24.0.0",
+    "typescript": "7.1.1-rc"
+  }
+}

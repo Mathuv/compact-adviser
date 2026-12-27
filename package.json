@@ -30,7 +30,9 @@
     "test:e2e:codex-plugin": "npm --prefix packages/codex-plugin run test:e2e",
     "check:grok-plugin": "npm --prefix packages/grok-plugin run check",
     "test:grok-plugin": "npm --prefix packages/grok-plugin test",
-    "test:e2e:grok-plugin": "npm --prefix packages/grok-plugin run test:e2e"
+    "test:e2e:grok-plugin": "npm --prefix packages/grok-plugin run test:e2e",
+    "check:pi-roam-plugin": "npm --prefix packages/pi-roam-plugin run check",
+    "test:pi-roam-plugin": "npm --prefix packages/pi-roam-plugin test"
   },
   "dependencies": {
     "proper-lockfile": "^4.1.2"
