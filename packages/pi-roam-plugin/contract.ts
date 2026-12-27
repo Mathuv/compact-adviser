@@ -65,7 +65,7 @@ export const FIRST_MODE: Static<typeof StoredMode> = {
   mode: "hint",
   minContextTokens: DEFAULT_MINIMUM,
 };
-export const FIRST_BUDGET: Static<typeof StoredBudget> = { contextBudgetTokens: 200000 };
+export const FIRST_BUDGET: Static<typeof StoredBudget> = { contextBudgetTokens: 0 };
 export const FIRST_REST: Static<typeof StoredRest> = {
   autoAcknowledged: false,
   logRequests: false,

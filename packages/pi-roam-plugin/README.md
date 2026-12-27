@@ -28,7 +28,7 @@ They hold for every session. Only people change them: in "Compact adviser" in th
 | --- | --- | --- |
 | Mode | Hints only | Hints only, Automatic (experimental) or Off. Automatic asks you to confirm the first time |
 | Minimum context | 40,000 tokens | Below it nothing is judged |
-| Context budget | 200,000 tokens | How large you want a context to get. The closer the context is to it, the less sure the judge has to be. Without one, or with one above the model's window, the window counts, so on a model with a large window the adviser acts late |
+| Context budget | Off | How large you want a context to get. The closer the context is to it, the less sure the judge has to be. Without one, or with one above the model's window, the window counts, so on a model with a large window the adviser acts late |
 | Log TypeSafe requests | Off | Appends each request and its outcome to a file in the session worker's directory; Status says where |
 | Judge profile | As shipped | Changes the judge's questions or thresholds: see docs/judge-profiles.md in the repository |
 
@@ -56,7 +56,6 @@ They hold for every session. Only people change them: in "Compact adviser" in th
 
 ## Differences from the other hosts
 
-- There is a context budget from the start; elsewhere it is off until a person sets one.
 - A hint shows only to a person who may compact the session.
 - A draft in your message box doesn't hold it back: only your browser knows of it.
 - It acts only between answers, so a single long run can still reach Pi Roam's own compaction.

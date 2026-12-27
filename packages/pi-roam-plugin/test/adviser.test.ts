@@ -559,6 +559,15 @@ describe("with a judge", () => {
     }
   });
 
+  it("starts with the settings of the other hosts", async () => {
+    // As in packages/pi-extension/src/config.ts, DEFAULT_CONFIG.
+    const first = { mode: "hint", minContextTokens: 40_000, contextBudgetTokens: 0 } as const;
+    const { ref } = await configure({});
+    const now = ref as unknown as Record<string, { value: unknown }>;
+    for (const [name, value] of Object.entries({ ...first, logRequests: false, profile: "" }))
+      assert.equal(now[name]?.value, value, name);
+  });
+
   it("can't be changed by an agent", async () => {
     const { ref } = await configure({ minContextTokens: 50_000 });
     assert.ok(ref.granted.has("use"));
