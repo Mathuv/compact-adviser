@@ -30,7 +30,7 @@ import {
   thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type TypedModelAccess, TypedModels } from "@earendil-works/pi-roam/v1/worker/providers";
-import { AdviserKind, type Settings } from "./contract.ts";
+import { AdviserKind, type Budget, type Settings } from "./contract.ts";
 import { DISABLE_ENV, disabledByEnv } from "./disable.ts";
 import {
   contextPressure,
@@ -75,7 +75,7 @@ const DONE = {
 /** What the task needs of the session's worker, read at each use. */
 type Host = {
   /** The settings while automatic compaction is on. */
-  auto(): Settings | undefined;
+  auto(): (Settings & Budget) | undefined;
   typed(): TypedModelAccess | undefined;
   /** Starts Pi Roam's own compaction and resolves with how it ended. */
   compact(conversation: ConversationId, context: Context): Promise<TaskOutcome<CompactionResult>>;
@@ -147,7 +147,7 @@ function adviserTask(host: Host) {
         const { model } = await runtime.agent(context);
         const window =
           model && runtime.models.getModel(model.provider, model.modelId)?.contextWindow;
-        const usage = contextPressure(tokens, window ?? Number.NaN, 0);
+        const usage = contextPressure(tokens, window ?? Number.NaN, settings.contextBudgetTokens);
         const scored = `score ${score(judgment).toFixed(2)}, floor ${floorFor(usage).toFixed(2)}`;
         const answered = { failures: 0, retryAfter: 0 };
         if (!qualifies(judgment, usage))
@@ -241,10 +241,14 @@ export default defineFacet((host) => {
     const disabled = disabledByEnv(process.env[DISABLE_ENV]);
     let nearest: HeldThing<typeof AdviserKind> | undefined;
 
-    const auto = (): Settings | undefined => {
+    const auto = (): (Settings & Budget) | undefined => {
       const use = disabled ? undefined : withTicks(nearest?.ref, "use");
       return use?.mode.value === "auto"
-        ? { mode: "auto", minContextTokens: use.minContextTokens.value }
+        ? {
+            mode: "auto",
+            minContextTokens: use.minContextTokens.value,
+            contextBudgetTokens: use.contextBudgetTokens.value,
+          }
         : undefined;
     };
     const Adviser = adviserTask({

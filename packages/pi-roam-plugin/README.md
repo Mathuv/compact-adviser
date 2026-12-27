@@ -14,7 +14,11 @@ keeps the recent messages, and its own compaction near the limit is unchanged.
    session that may use it.
 2. Install the plugin: `pi-roam plugin install <this folder>`.
 3. Open "Compact adviser" in the settings, switch on "Compact automatically" and pick the minimum
-   context (40,000 tokens at first).
+   context (40,000 tokens at first) and the context budget (200,000 tokens at first).
+
+The context budget is how large you want a context to get. The closer the context is to it, the less
+sure the judge has to be that the work is finished. Without one, or with one above the model's
+window, the window counts instead, so on a model with a large window the adviser acts late.
 
 It is off until a person switches it on; agents can't. While it is on, recent parts of each
 conversation are sent to TypeSafe, as the root README describes. `COMPACT_ADVISER_DISABLE=1` in the
@@ -30,7 +34,8 @@ server's environment switches it off whatever the settings say.
 
 ## Differences from the other hosts
 
-- There is no hint, command, request log, context budget or judge profile.
+- There is no hint, command, request log or judge profile.
+- There is a context budget from the start; elsewhere it is off until a person sets one.
 - It acts only between answers, so a single long run can still reach Pi Roam's own compaction.
 - Files an agent writes from a code mode script are not told to the judge, only direct `write`,
   `edit` and `bash` calls.

@@ -45,9 +45,9 @@ const choice = (options: readonly string[], chosen: string) => ({
   confidence: 1,
   probabilities: Object.fromEntries(options.map((option) => [option, option === chosen ? 1 : 0])),
 });
-const answers = (done: string) => ({
+const answers = (done: string, shape = "hands_on") => ({
   done: choice(["finished", "not_finished", "unclear"], done),
-  shape: choice(["hands_on", "coordinating", "unclear"], "hands_on"),
+  shape: choice(["hands_on", "coordinating", "unclear"], shape),
 });
 const FINISHED = answers("finished");
 const NOT_FINISHED = answers("not_finished");
@@ -90,7 +90,11 @@ async function stop() {
 }
 
 /** A person's change of the settings, waited for until the worker has it. */
-async function configure(change: { mode?: "auto" | "off"; minContextTokens?: number }) {
+async function configure(change: {
+  mode?: "auto" | "off";
+  minContextTokens?: number;
+  contextBudgetTokens?: number;
+}) {
   const things = await thingsStore(t.host, context);
   const placed = await things.placesIn(things.pi, context);
   let thing: string | undefined;
@@ -217,6 +221,19 @@ describe("with a judge", () => {
     await ask(big(25_000), "Next I'll run the tests.");
     assert.match((await decided()).last ?? "", /^Not a checkpoint: score 0\.00/);
     assert.equal(await compactions(), 0);
+  });
+
+  it("needs a lower score the closer the context is to the budget", async () => {
+    // Scores 0.50: enough only at the lowest floor, from 90% of the budget or the window.
+    judging(() => answers("finished", "coordinating"));
+    await configure({ ...AUTO, contextBudgetTokens: 0 });
+    await older();
+    await ask(big(25_000), "All done.");
+    assert.match((await decided()).last ?? "", /^Not a checkpoint: score 0\.50, floor 0\.7/);
+    await configure({ contextBudgetTokens: 50_000 });
+    await ask("And now?", "Still done.");
+    assert.equal((await decided()).last, "Compacted: score 0.50, floor 0.50");
+    assert.equal(await compactions(), 1);
   });
 
   it("leaves it alone when the judge fails, and waits before it asks again", async () => {

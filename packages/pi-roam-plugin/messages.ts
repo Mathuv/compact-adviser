@@ -13,6 +13,10 @@ export const messages = adviserPlugin.messages({
     autoLine:
       "When an agent has finished a piece of work and its context is large enough, its session is compacted.",
     minimum: "From a context of",
+    budget: "Context budget",
+    budgetLine:
+      "The closer the context gets to this size, the less sure the adviser has to be that the work is finished.",
+    noBudget: "The model's whole window",
     tokens: (count: number) => `${formatNumber(count)} tokens`,
     consent:
       "While this is on, recent parts of each conversation are sent to TypeSafe to judge whether the work is finished. It uses your TypeSafe model provider; without one, nothing happens.",
